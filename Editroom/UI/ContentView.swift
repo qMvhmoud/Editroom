@@ -101,9 +101,9 @@ struct WindowRoot: View {
         let model = workspace.active
         ContentView(model: model)
             .id(ObjectIdentifier(model))
-            // Keep the viewer and sidebars from painting into the transparent title bar.
+            // Clip the viewer and sidebars to the editor content area.
             .clipped()
-            .background(Theme.panel, ignoresSafeAreaEdges: .top)
+            .background(Theme.panel, ignoresSafeAreaEdges: [])
             .background(EditorToolbar(workspace: workspace))
     }
 }
@@ -134,6 +134,14 @@ private struct EditorToolbar: NSViewRepresentable {
             toolbar.displayMode = .iconOnly
             window.titleVisibility = .hidden
             window.toolbar = toolbar
+            // With full-size content, AppKit queries the editor hosting view's
+            // focus graph while computing title-bar drag regions. On activation
+            // SwiftUI can invalidate those same regions on every pass.
+            // ViewerScreen manages full-size content separately while presenting.
+            if !window.styleMask.contains(.fullScreen), !workspace.active.viewerOnly,
+               window.styleMask.contains(.fullSizeContentView) {
+                window.styleMask.remove(.fullSizeContentView)
+            }
         }
 
         func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [identifierForRow] }
