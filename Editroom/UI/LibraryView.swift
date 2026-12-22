@@ -8,10 +8,20 @@ struct LibraryView: View {
     @State private var search = ""
     /// Thumbnails (the default) or a list, from Settings > General.
     @AppStorage(MediaLayout.key) private var layout = MediaLayout.thumbnails
-    /// How wide the panel is, so a list's pictures can grow a little when it's widened.
+    /// Measured outside the scroll view so scrollbar visibility cannot resize thumbnails.
     @State private var panelWidth: CGFloat = 252
     /// How tall the panel is, so a click anywhere below the items (not just between them) clears what's picked.
     @State private var panelHeight: CGFloat = 400
+
+    private let sideInset: CGFloat = 12
+
+    /// A legacy scrollbar can shrink the grid until it fits, disappear, then repeat.
+    /// Reserve its width even when the last row just fits. Overlay scrollbars take no space.
+    private var gridWidth: CGFloat {
+        let gutter = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return max(1, panelWidth - 2 * sideInset - gutter)
+    }
 
     /// 64 points wide at the usual width, up to 104 as the panel is widened.
     private var thumbWidth: CGFloat { min(104, max(64, 64 + (panelWidth - 252) * 0.21)) }
@@ -146,6 +156,8 @@ struct LibraryView: View {
                                     }
                                 }
                             }
+                            .frame(width: gridWidth)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             VStack(spacing: 3) {
                                 ForEach(folders, id: \.self) { f in
@@ -180,7 +192,7 @@ struct LibraryView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, sideInset)
                 .padding(.bottom, 12)
                 // A click on empty space (between items or below them) lets go of what's picked; items take their own clicks.
                 .frame(maxWidth: .infinity, minHeight: max(0, panelHeight - 44), alignment: .top)
