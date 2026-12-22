@@ -88,6 +88,10 @@ struct LibraryView: View {
                         .kerning(1.6)
                         .foregroundStyle(Theme.textDim)
                 }
+                if let progress = model.mergeProgress {
+                    Button("Merging \(Int(progress * 100))% ×") { model.cancelMerge() }
+                        .buttonStyle(.plain).help("Cancel Merge")
+                }
                 if model.importCount > 0 {
                     ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14)
                 }

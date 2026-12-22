@@ -659,7 +659,37 @@ enum SelfTest {
         return false
     }
 
+    private static func checkClipMerge() {
+        var p = Project()
+        let v = p.videoTracks[0].id, a = p.audioTracks[0].id
+        let first = Clip(trackID: v, kind: .video, assetID: UUID(), start: 3, duration: 2, linkID: UUID())
+        let last = Clip(trackID: v, kind: .video, assetID: UUID(), start: 5, duration: 1, linkID: UUID())
+        let ids: Set<UUID> = [last.id, first.id]
+        p.clips = [last, first]
+        precondition(ClipMerge(p, selection: ids)?.replacements(assetID: UUID()).count == 1)
+        p.clips[0].start += 1
+        precondition(ClipMerge(p, selection: ids) == nil)
+        let sound = [first, last].map {
+            Clip(trackID: a, kind: .audio, assetID: $0.assetID, start: $0.start,
+                 duration: $0.duration, linkID: $0.linkID)
+        }
+        p.clips = sound
+        p.audioTracks[0].gainDB = -6
+        let audio = ClipMerge(p, selection: Set(sound.map(\.id)))!
+        precondition(audio.videoTrack == nil && audio.render.audioTracks[0].gainDB == 0)
+        p.clips += [last, first]
+        precondition(ClipMerge(p, selection: [first.id, sound[0].id]) == nil)
+        let merge = ClipMerge(p, selection: ids)!
+        let pair = merge.replacements(assetID: UUID())
+        precondition(merge.render.duration == 3 && merge.render.clips.first?.start == 0)
+        precondition(pair.count == 2 && pair[0].linkID != nil && pair[0].linkID == pair[1].linkID)
+        precondition(pair.allSatisfy { $0.start == 3 && $0.end == 6 })
+        p.audioTracks[0].locked = true
+        precondition(ClipMerge(p, selection: ids) == nil)
+    }
+
     static func run(mediaDir: URL, outDir: URL) async {
+        checkClipMerge()
         await BaseVideo.load()
         log("base track: \(BaseVideo.track != nil)")
         let media = MediaStore()

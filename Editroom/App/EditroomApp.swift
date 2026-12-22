@@ -274,6 +274,7 @@ struct EditroomApp: App {
                 Button("Add Dissolve") { model.addTransitionAtPlayhead() }.keyboardShortcut(keys.menu(.addDissolve))
                     .disabled(!model.canAddDissolve)
                 Button("Even Out Audio Levels") { model.evenOutLevels() }
+                Button("Merge Clips") { model.mergeClips() }.disabled(!model.canMergeClips)
                 Button("Detach Audio") { model.detachAudio() }.keyboardShortcut(keys.menu(.detachAudio))
                     .disabled(!model.selectionIsLinked)
                 Button("Duplicate") { model.duplicateSelection() }.keyboardShortcut(keys.menu(.duplicate))

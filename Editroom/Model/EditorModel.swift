@@ -179,6 +179,12 @@ final class EditorModel: ObservableObject {
     /// Only the viewer is shown, full screen.
     @Published private(set) var viewerOnly = false
     @Published private(set) var importCount = 0
+    @Published private(set) var mergeProgress: Double?
+    private var mergeExporter: Exporter?
+    func cancelMerge() {
+        mergeExporter?.cancel()
+        mergeExporter = nil
+    }
     @Published var importError: String?
 
     let view = TimelineViewState()
@@ -3638,5 +3644,87 @@ final class EditorModel: ObservableObject {
         alert.addButton(withTitle: "Locate…")
         alert.addButton(withTitle: "Not Now")
         if alert.runModal() == .alertFirstButtonReturn { locate(first.id, thenOthers: true) }
+    }
+}
+
+extension EditorModel {
+    var canMergeClips: Bool {
+        mergeProgress == nil && ClipMerge(project, selection: selection) != nil
+    }
+
+    func mergeClips() {
+        guard mergeProgress == nil else { return }
+        commitLive()
+        guard let merge = ClipMerge(project, selection: selection) else { return }
+        for clip in merge.render.clips where clip.kind.usesSource || clip.kind == .image {
+            guard let asset = project.asset(clip.assetID), !media.isOffline(asset) else {
+                importError = "Reconnect missing media before merging clips."
+                return
+            }
+        }
+        pause()
+        let original = project
+        let exporter = Exporter()
+        mergeExporter = exporter
+        mergeProgress = 0
+        Task {
+            defer {
+                mergeProgress = nil
+                mergeExporter = nil
+            }
+            let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Editroom/Merged Clips", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            } catch {
+                importError = error.localizedDescription
+                return
+            }
+            var settings = ExportSettings()
+            settings.format = merge.videoTrack == nil ? .wav : .mp4
+            settings.includeAudio = merge.audioTrack != nil
+            let url = directory.appendingPathComponent("Merged \(UUID().uuidString)")
+                .appendingPathExtension(settings.format == .wav ? "wav" : "mp4")
+            var keep = false
+            defer { if !keep { try? FileManager.default.removeItem(at: url) } }
+            guard mergeExporter === exporter else { return }
+            exporter.start(project: merge.render, media: media, settings: settings, url: url)
+            while exporter.state == .running {
+                mergeProgress = exporter.progress
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard mergeExporter === exporter else { return }
+            if case .failed(let reason) = exporter.state {
+                importError = "Merge failed. \(reason)"
+                return
+            }
+            guard case .done = exporter.state else { return }
+            guard var asset = await media.importFile(url) else {
+                importError = "Couldn’t open the merged file."
+                return
+            }
+            guard mergeExporter === exporter else {
+                media.forget(asset.id)
+                return
+            }
+            guard project == original, (merge.audioTrack == nil || asset.hasAudio),
+                  (merge.videoTrack == nil || asset.kind == .video),
+                  asset.duration + 1 / original.fps >= merge.render.duration else {
+                media.forget(asset.id)
+                importError = project != original ? "The project changed. Select the clips and merge again."
+                    : "The merged file is incomplete."
+                return
+            }
+            asset.bookmark = Bookmark.make(url.path)
+            let clips = merge.replacements(assetID: asset.id)
+            mutate { p in
+                p.assets.append(asset)
+                p.clips.removeAll { merge.ids.contains($0.id) }
+                p.clips.append(contentsOf: clips)
+            }
+            keep = true
+            selection = Set(clips.map(\.id))
+            return
+        }
     }
 }

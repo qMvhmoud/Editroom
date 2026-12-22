@@ -1412,3 +1412,68 @@ func formatDB(_ db: Double) -> String {
     let v = (db * 10).rounded() / 10
     return (v > 0 ? "+" : v < 0 ? "−" : "") + String(format: "%.1f dB", abs(v))
 }
+
+/// A contiguous selection on one track, optionally with its linked soundtrack.
+struct ClipMerge {
+    let ids: Set<UUID>
+    let render: Project
+    let start: Double
+    let videoTrack: UUID?
+    let audioTrack: UUID?
+
+    init?(_ project: Project, selection: Set<UUID>) {
+        guard selection.count >= 2 else { return nil }
+        let picked = project.linked(selection)
+        let clips = project.clips.filter { picked.contains($0.id) }.sorted { $0.start < $1.start }
+        guard clips.count == picked.count, project.unlocked(picked) == picked,
+              clips.allSatisfy({ $0.captioned != true }) else { return nil }
+        let video = clips.filter { $0.kind != .audio }
+        let audio = clips.filter { $0.kind == .audio }
+        let primary = video.isEmpty ? audio : video
+        guard primary.count >= 2, let first = primary.first, first.transitionIn == nil else { return nil }
+        for lane in [video, audio] where !lane.isEmpty {
+            guard Set(lane.map(\.trackID)).count == 1,
+                  zip(lane, lane.dropFirst()).allSatisfy({ abs($0.end - $1.start) < 1e-6 }) else { return nil }
+        }
+        if !video.isEmpty && !audio.isEmpty {
+            guard video.count == audio.count, zip(video, audio).allSatisfy({
+                $0.linkID != nil && $0.linkID == $1.linkID &&
+                abs($0.start - $1.start) < 1e-6 && abs($0.end - $1.end) < 1e-6
+            }) else { return nil }
+        }
+        ids = picked
+        start = first.start
+        videoTrack = video.first?.trackID
+        audioTrack = audio.first?.trackID
+        var cut = project
+        cut.clips = clips
+        for i in cut.clips.indices { cut.clips[i].start -= first.start }
+        cut.captions = nil
+        // Track controls still apply to the replacement. Bake only clip effects.
+        cut.videoTracks = project.videoTracks.map { track in
+            var clean = Track(kind: .video)
+            clean.id = track.id
+            return clean
+        }
+        cut.audioTracks = project.audioTracks.map { track in
+            var clean = Track(kind: .audio)
+            clean.id = track.id
+            return clean
+        }
+        render = cut
+    }
+
+    func replacements(assetID: UUID) -> [Clip] {
+        let link = videoTrack != nil && audioTrack != nil ? UUID() : nil
+        var result: [Clip] = []
+        if let videoTrack {
+            result.append(Clip(trackID: videoTrack, kind: .video, assetID: assetID,
+                               start: start, duration: render.duration, linkID: link))
+        }
+        if let audioTrack {
+            result.append(Clip(trackID: audioTrack, kind: .audio, assetID: assetID,
+                               start: start, duration: render.duration, linkID: link))
+        }
+        return result
+    }
+}
