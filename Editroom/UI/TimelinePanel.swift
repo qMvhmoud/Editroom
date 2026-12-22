@@ -47,6 +47,7 @@ struct TimelineToolbar: View {
             TextAction(title: "Split", help: "Split at Playhead (⌘K)") { model.splitAtPlayhead() }
             TextAction(title: "Delete", help: "Delete (⌫)") { model.deleteSelected() }
                 .disabled(model.selection.isEmpty && model.mediaSelection.isEmpty && model.folderSelection.isEmpty)
+            MergeControl(model: model)
             if model.project.inPoint != nil || model.project.outPoint != nil {
                 RangeReadout(model: model).padding(.leading, 4)
             }
@@ -169,6 +170,54 @@ struct ToggleChip: View {
 }
 
 /// A plain text command button.
+private struct MergeControl: View {
+    @ObservedObject var model: EditorModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showSuccess = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let progress = model.mergeProgress {
+                if progress <= 0 || progress >= 1 {
+                    ProgressView().controlSize(.small)
+                    Text(progress >= 1 ? "Finishing…" : "Merging…")
+                } else {
+                    ZStack {
+                        Circle().stroke(Theme.textDim.opacity(0.25), lineWidth: 2)
+                        Circle().trim(from: 0, to: CGFloat(progress))
+                            .stroke(Theme.text, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(reduceMotion ? nil : .linear(duration: 0.1), value: progress)
+                    }
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
+                    Text("Merging \(Int(progress * 100))%").monospacedDigit()
+                }
+                IconButton(symbol: "xmark", size: 22, help: "Cancel Merge") { model.cancelMerge() }
+                    .accessibilityLabel("Cancel Merge")
+            } else if showSuccess && !model.canMergeClips {
+                Label("Merged", systemImage: "checkmark")
+            } else {
+                TextAction(title: "Merge", help: "Merge Clips (select adjacent clips on one track)") {
+                    model.mergeClips()
+                }
+                .disabled(!model.canMergeClips)
+            }
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(Theme.text)
+        .fixedSize()
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.mergeProgress != nil)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: showSuccess)
+        .task(id: model.mergeCompletedAt) {
+            guard let date = model.mergeCompletedAt, Date().timeIntervalSince(date) < 1 else { return }
+            showSuccess = true
+            defer { showSuccess = false }
+            try? await Task.sleep(for: .seconds(1.2))
+        }
+    }
+}
+
 struct TextAction: View {
     let title: String
     let help: String

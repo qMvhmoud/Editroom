@@ -21,7 +21,7 @@ Download the latest release from [GitHub Releases](https://github.com/robbietilt
 - Opens any format: iPhone, Canon, Sony, Nikon and Fuji footage, and files macOS can't open itself (MXF, MKV, WebM…)
 - Markers and in/out points, to mark the moments that matter and work on or export just part of your edit
 - Split, ripple delete, close gaps, detach audio, duplicate, freeze frame and reverse
-- Shift-click adjacent clips on one track and choose Clip → Merge Clips. This renders a new MP4 (with matching linked audio, if present) or WAV in `~/Library/Application Support/Editroom/Merged Clips`. Keep that file with your project media. Undo restores the original clips. Video renders against black, so transparency is flattened.
+- Shift-click adjacent clips on one track and click Merge beside Delete, or choose Clip → Merge Clips. The timeline toolbar shows progress and lets you cancel. This renders a new MP4 (with matching linked audio, if present) or WAV in `~/Library/Application Support/Editroom/Merged Clips`. Keep that file with your project media. Undo restores the original clips. Video renders against black, so transparency is flattened.
 - Text and solids, on as many video and audio tracks as you need
 - Transparent video overlays (ProRes 4444 and HEVC with alpha) in playback, scrubbing and export
 - Editable keyboard shortcuts

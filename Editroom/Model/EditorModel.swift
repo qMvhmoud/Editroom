@@ -180,6 +180,7 @@ final class EditorModel: ObservableObject {
     @Published private(set) var viewerOnly = false
     @Published private(set) var importCount = 0
     @Published private(set) var mergeProgress: Double?
+    @Published private(set) var mergeCompletedAt: Date?
     private var mergeExporter: Exporter?
     func cancelMerge() {
         mergeExporter?.cancel()
@@ -3665,6 +3666,7 @@ extension EditorModel {
         pause()
         let original = project
         let exporter = Exporter()
+        mergeCompletedAt = nil
         mergeExporter = exporter
         mergeProgress = 0
         Task {
@@ -3690,7 +3692,7 @@ extension EditorModel {
             guard mergeExporter === exporter else { return }
             exporter.start(project: merge.render, media: media, settings: settings, url: url)
             while exporter.state == .running {
-                mergeProgress = exporter.progress
+                mergeProgress = min(0.99, max(0, exporter.progress))
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             guard mergeExporter === exporter else { return }
@@ -3699,6 +3701,7 @@ extension EditorModel {
                 return
             }
             guard case .done = exporter.state else { return }
+            mergeProgress = 1
             guard var asset = await media.importFile(url) else {
                 importError = "Couldn’t open the merged file."
                 return
@@ -3716,6 +3719,10 @@ extension EditorModel {
                 return
             }
             asset.bookmark = Bookmark.make(url.path)
+            let names = Set(project.assets.map(\.name))
+            var number = 1
+            while names.contains("Merged Clip \(number)") { number += 1 }
+            asset.name = "Merged Clip \(number)"
             let clips = merge.replacements(assetID: asset.id)
             mutate { p in
                 p.assets.append(asset)
@@ -3724,7 +3731,7 @@ extension EditorModel {
             }
             keep = true
             selection = Set(clips.map(\.id))
-            return
+            mergeCompletedAt = Date()
         }
     }
 }
